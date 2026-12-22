@@ -14,7 +14,7 @@
     </style>
   </head>
   <body>
-    <div data-generated-space-root=""><div id="m5-boot" style="min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0d1117;color:#d6deeb;font:15px/1.7 system-ui,'Noto Sans TC',sans-serif;text-align:center;padding:24px"><div style="font-size:18px;font-weight:600">台指期看盤載入中…</div><div style="color:#9fb0c3">正在組裝內嵌資料與圖表，請稍候。</div><div style="color:#5b6b80;font:11px ui-monospace,Menlo,monospace">m5 v15 · 2026-12-20 01:43 台北</div></div></div>
+    <div data-generated-space-root=""><div id="m5-boot" style="min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0d1117;color:#d6deeb;font:15px/1.7 system-ui,'Noto Sans TC',sans-serif;text-align:center;padding:24px"><div style="font-size:18px;font-weight:600">台指期看盤載入中…</div><div style="color:#9fb0c3">正在組裝內嵌資料與圖表，請稍候。</div><div style="color:#5b6b80;font:11px ui-monospace,Menlo,monospace">m5 v16 · 2026-12-22 台北</div></div></div>
     <script>
     // 空白畫面看門狗：面板若因記憶體壓力或程式錯誤變成全黑，
     // 不再默默空白——顯示中文說明與重新載入按鈕，並附上最後錯誤。
@@ -59,7 +59,7 @@
           "background:#16283f;color:#d6deeb;font-size:15px;cursor:pointer";
         b.onclick = function () { location.reload(); };
         var v = document.createElement("div");
-        v.textContent = "m5 v15 · 2026-12-20 01:43 台北";
+        v.textContent = "m5 v16 · 2026-12-22 台北";
         v.style.cssText = "color:#5b6b80;font:11px ui-monospace,Menlo,monospace";
         overlay.appendChild(h);
         overlay.appendChild(p);
@@ -226,9 +226,17 @@
  * 改 06-24 夜盤 46,813 進場。標記維持黃▲／白▽，其他功能
  * 不變。
  *
- * 已知限制：期交所官網未開放跨網域（CORS）下載，瀏覽器無法直接抓
- * 2026-12-18 之後的新交易日；「更新資料」會明確回報此限制，不會假裝
- * 已是最新。備份更新後重新整理即可讀到新資料。
+ * v16（2026-12-22 台北）：GitHub Actions 自動更新期交所新交易日。
+ * 排程台北 05:40（夜盤後，抓次一交易日夜盤部分檔）與 17:10
+ * （日盤後，抓當日完整檔）執行 scripts/update-data.mjs：抓期交所
+ * 官方 Daily_YYYY_MM_DD.zip，口徑對齊原版 parseRpt（TX 近月最小
+ * 到期、夜盤歸次一交易日），產生 data/update.json 與逐日 tick 檔
+ * data/tick/*.bin.gz.b64 commit 回 repo；頁面同源 fetch update.json
+ * 合併日K/60分K/5分K/catalog，嚴格版 MAXMA-200 交易由 12/18 種子
+ * 逐 tick 重算延伸（黃▲/白▽不變，持倉中只畫進場▲）。抓不到/
+ * 休市不改資料；update.json 載入失敗（本機檔案、舊版連結）時
+ * 維持內嵌資料至 2026-12-18，頁面不空白。B v11 明細與策略面板
+ * 仍為 12/18 快照，未隨自動更新延伸。
  */
 (function () {
   "use strict";
@@ -314,6 +322,81 @@
   var EMBEDDED_5M_CONTRACTS = {"2026-09-21":"202610","2026-09-22":"202610","2026-09-23":"202610","2026-09-24":"202610","2026-09-29":"202610","2026-09-30":"202610","2026-10-01":"202610","2026-10-02":"202610","2026-10-05":"202610","2026-10-06":"202610","2026-10-07":"202610","2026-10-08":"202610","2026-10-12":"202610","2026-10-13":"202610","2026-10-14":"202610","2026-10-15":"202610","2026-10-16":"202610","2026-10-19":"202610","2026-10-20":"202610","2026-10-21":"202610","2026-10-22":"202611","2026-10-23":"202611","2026-10-27":"202611","2026-10-28":"202611","2026-10-29":"202611","2026-10-30":"202611","2026-11-02":"202611","2026-11-03":"202611","2026-11-04":"202611","2026-11-05":"202611","2026-11-06":"202611","2026-11-09":"202611","2026-11-10":"202611","2026-11-11":"202611","2026-11-12":"202611","2026-11-13":"202611","2026-11-16":"202611","2026-11-17":"202611","2026-11-18":"202611","2026-11-19":"202612","2026-11-20":"202612","2026-11-24":"202612","2026-11-25":"202612","2026-11-26":"202612","2026-11-27":"202612","2026-11-30":"202612","2026-12-01":"202612","2026-12-02":"202612","2026-12-03":"202612","2026-12-04":"202612","2026-12-07":"202612","2026-12-08":"202612","2026-12-09":"202612","2026-12-10":"202612","2026-12-11":"202612","2026-12-14":"202612","2026-12-15":"202612","2026-12-16":"202612","2026-12-17":"202701","2026-12-18":"202701"};
   var SESSION_MINUTES = 1140;
   var realFetch = window.fetch.bind(window);
+
+  // ---- 自動更新資料（v16）：GitHub Actions 產生的 data/update.json ----
+  // 同源相對路徑；載入失敗（本機檔案開啟、舊版公開連結無 data/）
+  // 一律回 null，維持內嵌資料，頁面不空白。
+  var UPDATE = null;
+  var updateSettled = false;
+  var update5mApplied = false;
+  function applyUpdate5m() {
+    if (!UPDATE || update5mApplied || !embedded5mCache) return;
+    update5mApplied = true;
+    UPDATE.days.forEach(function (d) {
+      if (!d.bars5m || embedded5mCache.byDay.has(d.date)) return;
+      embedded5mCache.byDay.set(d.date, d.bars5m);
+      EMBEDDED_5M_CONTRACTS[d.date] = d.contract;
+      d.bars5m.forEach(function (b) { embedded5mCache.bars.push(b); });
+    });
+    embedded5mCache.bars.sort(function (a, b) { return a.s - b.s; });
+  }
+  function m5ChipHtml() {
+    var closed = 287;
+    var total = 26689;
+    var extra = "";
+    if (UPDATE && UPDATE.strict) {
+      closed += UPDATE.strict.trades.length;
+      UPDATE.strict.trades.forEach(function (t) { total += t[3] - t[1]; });
+      if (UPDATE.strict.open) {
+        extra = " · 持倉 " + UPDATE.strict.open.price.toLocaleString("en-US");
+      }
+      extra += " · 資料至 " + UPDATE.lastDay.slice(5).replace("-", "/");
+    }
+    return (
+      "嚴格版 MAXMA-200 · " + closed + "筆 " +
+      (total >= 0 ? "+" : "−") + Math.abs(total).toLocaleString("en-US") + "點" + extra + "<br>" +
+      '<span style="color:#7d8aa0">原B版 +27,507 · B v11 上限5次 +18,108 · 點看對照</span>'
+    );
+  }
+  function applyUpdateStrict() {
+    if (!UPDATE || !UPDATE.strict || !window.__M5_B200__) return;
+    if (window.__M5_B200_APPLIED__) return;
+    window.__M5_B200_APPLIED__ = true;
+    UPDATE.strict.trades.forEach(function (t) { window.__M5_B200__.push(t); });
+    if (UPDATE.strict.open) {
+      // 持倉中：出場點放遠未來，圖上只畫進場黃▲、不畫白▽。
+      window.__M5_B200__.push([
+        UPDATE.strict.open.sMin,
+        UPDATE.strict.open.price,
+        UPDATE.strict.open.sMin + SESSION_MINUTES * 3650,
+        UPDATE.strict.open.price,
+      ]);
+    }
+    var chip = document.getElementById("m5-b-compare-chip");
+    if (chip) chip.innerHTML = m5ChipHtml();
+  }
+  var loadUpdate = memo(function () {
+    var url;
+    try {
+      url = new URL("data/update.json", window.location.href).href;
+    } catch (e) {
+      updateSettled = true;
+      return Promise.resolve(null);
+    }
+    return realFetch(url, { cache: "no-cache" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (u) {
+        updateSettled = true;
+        if (u && u.days && u.days.length) {
+          UPDATE = u;
+          applyUpdate5m();
+          applyUpdateStrict();
+        }
+        return UPDATE;
+      });
+  });
+  loadUpdate();
 
   // 主執行緒讓步：大量解碼/彙整/解析分段進行，避免點 5分/1分 時
   // 長時間同步阻塞（原版由 server 查預彙整 bars 表，瀏覽器不做
@@ -686,7 +769,8 @@
     });
   });
   var loadCatalog = memo(function () {
-    return loadDump("catalog").then(function (rows) {
+    return Promise.all([loadDump("catalog"), loadUpdate()]).then(function (res) {
+      var rows = res[0];
       var byDate = new Map();
       var imported = [];
       var counts = { total: rows.length, pending: 0, imported: 0, fake: 0, failed: 0 };
@@ -709,6 +793,26 @@
         if (latest === null || rec.date > latest) latest = rec.date;
       });
       imported.sort();
+      if (UPDATE) {
+        UPDATE.days.forEach(function (d) {
+          if (!byDate.has(d.date)) {
+            counts.total++;
+            counts.imported++;
+            imported.push(d.date);
+          }
+          byDate.set(d.date, {
+            date: d.date,
+            fileId: "taifex:Daily_" + d.date.replaceAll("-", "_") + ".zip",
+            status: "imported",
+            contract: d.contract,
+            ticks: d.ticks,
+            bars1m: d.bars1m,
+            volume: d.volume,
+          });
+          if (latest === null || d.date > latest) latest = d.date;
+        });
+        imported.sort();
+      }
       return { byDate: byDate, imported: imported, counts: counts, earliest: earliest, latest: latest };
     });
   });
@@ -723,8 +827,18 @@
       return Promise.reject(new Error("週期 " + tf + " 不使用 dump 資料，已停止載入。"));
     }
     if (!dumpBarsCache[tf]) {
-      dumpBarsCache[tf] = loadDump(tf === "1d" ? "bars_1d" : "bars_60m").then(function (rows) {
-        var bars = rows.map(barFromRow);
+      dumpBarsCache[tf] = Promise.all([
+        loadDump(tf === "1d" ? "bars_1d" : "bars_60m"),
+        loadUpdate(),
+      ]).then(function (res) {
+        var bars = res[0].map(barFromRow);
+        if (UPDATE) {
+          var seen = new Set(bars.map(function (b) { return b.s; }));
+          (tf === "1d" ? UPDATE.bars1d : UPDATE.bars60m).forEach(function (r) {
+            var bar = barFromRow(r);
+            if (!seen.has(bar.s)) bars.push(bar);
+          });
+        }
         bars.sort(function (a, b) {
           return a.s - b.s;
         });
@@ -748,13 +862,27 @@
       return hit;
     }
     var embeddedGz = EMBEDDED["tick/" + date + ".bin.gz.b64"];
+    var isUpdateDay =
+      UPDATE && UPDATE.days.some(function (d) { return d.date === date; });
     var p = (embeddedGz
       ? Promise.resolve(embeddedGz)
           .then(b64ToBytes)
           .then(function (bytes) {
             return inflate(bytes, "gzip");
           })
-      : fetchText(DATA_BASE + "tick/" + date + ".bin.b64")
+      : isUpdateDay
+        ? realFetch(new URL("data/tick/" + date + ".bin.gz.b64", window.location.href).href, {
+            cache: "no-cache",
+          })
+            .then(function (r) {
+              if (!r.ok) throw new Error("更新 tick 下載失敗：" + date + "（HTTP " + r.status + "）");
+              return r.text();
+            })
+            .then(b64ToBytes)
+            .then(function (bytes) {
+              return inflate(bytes, "gzip");
+            })
+        : fetchText(DATA_BASE + "tick/" + date + ".bin.b64")
           .then(b64ToBytes)
           .then(function (bytes) {
             return inflate(bytes, "deflate-raw");
@@ -917,6 +1045,7 @@
       pc = bar.c;
     }
     embedded5mCache = { bars: flat, byDay: byDay };
+    applyUpdate5m();
     return embedded5mCache;
   }
   function loadEmbedded5mBars() {
@@ -925,6 +1054,7 @@
   // 5分快速路徑：範圍落在內嵌 60 日內就同步切出回傳；需要更早
   // 資料（根數不足或起訖在內嵌範圍外）回傳 null，改走原 tick 路徑。
   function embedded5mBefore(endS, limit) {
+    if (!updateSettled) return null; // 等 update.json，避免回舊資料
     var bars = embedded5mSync().bars;
     var end =
       endS === null || endS === undefined
@@ -934,6 +1064,7 @@
     return { bars: bars.slice(end - limit, end), hasMoreBefore: true };
   }
   function embedded5mAfter(afterS, upToS, limit) {
+    if (!updateSettled) return null;
     var bars = embedded5mSync().bars;
     if (afterS < bars[0].s) return null;
     var start = upperBound(bars, afterS, function (b) { return b.s; });
@@ -1081,7 +1212,7 @@
           avgBytesPerDay: tickDays ? tickBytes / tickDays : 0,
           estimatedFullBytes: tickBytes,
           earliestDay: tick.first_day || null,
-          latestDay: tick.last_day || null,
+          latestDay: (UPDATE && UPDATE.lastDay) || tick.last_day || null,
           backfilling: false,
           backfillError: null,
           cacheHitsThisProcess: 0,
@@ -1416,8 +1547,9 @@
     importData: function () {
       return Promise.reject(
         new Error(
-          "獨立頁面版的資料來自 GitHub 備份（至 2026-12-18）；期交所官網未開放跨網域下載，" +
-            "瀏覽器無法直接抓新交易日。請用原 m4 介面更新，或等備份更新後重新整理本頁。",
+          "新交易日由 GitHub Actions 每日自動更新（台北 05:40 夜盤後、17:10 日盤後抓期交所官方檔）" +
+            (UPDATE ? "，目前資料至 " + UPDATE.lastDay : "，目前為內嵌資料至 2026-12-18") +
+            "；重新整理本頁即可讀到最新資料。",
         ),
       );
     },
@@ -1785,7 +1917,7 @@
     if (!document.body || document.getElementById("m5-version-badge")) return;
     var badge = document.createElement("div");
     badge.id = "m5-version-badge";
-    badge.textContent = "m5 v15 · 2026-12-20 01:43 台北";
+    badge.textContent = "m5 v16 · 2026-12-22 台北";
     badge.style.cssText =
       "position:fixed;right:10px;bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));" +
       "z-index:9998;pointer-events:none;padding:3px 8px;border-radius:999px;" +
@@ -1816,9 +1948,7 @@
     var chip = document.createElement("button");
     chip.id = "m5-b-compare-chip";
     chip.type = "button";
-    chip.innerHTML =
-      "嚴格版 MAXMA-200 · 287筆 +26,689點<br>" +
-      "<span style=\"color:#7d8aa0\">原B版 +27,507 · B v11 上限5次 +18,108 · 點看對照</span>";
+    chip.innerHTML = m5ChipHtml();
     chip.style.cssText =
       "position:fixed;left:10px;bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));" +
       "z-index:9998;padding:5px 10px;border-radius:10px;text-align:left;cursor:pointer;" +

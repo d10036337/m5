@@ -1,0 +1,43 @@
+name: 更新期交所新交易日資料
+
+# 排程（cron 為 UTC，台北 = UTC+8）：
+# - 台北 17:10（UTC 09:10）週一至週五：日盤後，抓當日完整逐筆檔
+#   （期交所約 16:35-16:53 發布，原版 m4 註記）。
+# - 台北 05:40（UTC 21:40）週二至週六：夜盤後，抓次一交易日的
+#   夜盤部分檔（實測約 05:10 已發布），順便補抓前一日漏掉的完整檔。
+# 抓不到/休市/無新資料時腳本成功結束且不改檔案，不會產生 commit。
+on:
+  schedule:
+    - cron: "10 9 * * 1-5"
+    - cron: "40 21 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: 抓期交所逐筆檔並產生 data/update.json
+        run: node scripts/update-data.mjs
+      - name: 有新資料才 commit push
+        run: |
+          if [ -z "$(git status --porcelain data)" ]; then
+            echo "無新資料，不 commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git commit -m "自動更新期交所資料 $(TZ=Asia/Taipei date +%F)"
+          git push
